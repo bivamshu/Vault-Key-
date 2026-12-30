@@ -8,6 +8,7 @@
     "build": "vite build",
     "lint": "eslint .",
     "start": "vite build && vite preview --open",
+    "app": "vite build && node launch.mjs",
     "test": "node --test"
   },
   "dependencies": {

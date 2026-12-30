@@ -21,7 +21,15 @@ npm start
 
 This opens http://localhost:4180. Always use that address, because a browser keeps each site's data separate.
 
-**Keep a backup.** The vault is stored in your browser, so clearing the browser's data deletes it. **Don't forget the master password.** Nobody can reset it.
+### In its own window (Windows)
+
+```
+npm run app
+```
+
+This opens the vault in its own Chrome or Edge window with a separate profile in `%LOCALAPPDATA%\VaultKey`. Clearing your normal browser's data doesn't touch it, and your normal browser's extensions can't read it. It's a different vault from the one at port 4180; to move logins across, download a backup in one and restore it in the other.
+
+**Keep a backup.** The vault is stored in the browser profile, so deleting that profile or clearing its data deletes the vault. **Don't forget the master password.** Nobody can reset it.
 
 ## How your passwords are protected
 

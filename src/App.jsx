@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { makeKey, open, seal } from './crypto.js'
+import { STORE, inApp, keep } from './device.js'
 import Gate from './Gate.jsx'
 import Vault from './Vault.jsx'
 
-const STORE = 'vault-key'
 const LOCK_AFTER = 5 * 60_000
 
-export default function App() {
-  const [stored, setStored] = useState(() => localStorage.getItem(STORE))
+export default function App({ saved }) {
+  const [stored, setStored] = useState(saved) // the encrypted vault, or null
   const [session, setSession] = useState(null) // { secret, entries } while unlocked
   const [notice, setNotice] = useState('')
 
@@ -15,7 +15,7 @@ export default function App() {
 
   const write = async (secret, entries) => {
     const text = await seal(secret, { entries })
-    localStorage.setItem(STORE, text) // Throws if the browser is out of space, before anything on screen changes.
+    await keep(text) // Throws if there is no space, before anything on screen changes.
     setStored(text)
     setSession({ secret, entries })
   }
@@ -24,7 +24,7 @@ export default function App() {
     await write(await makeKey(password), [])
     setNotice('')
     // Ask the browser not to clear the vault when the disk gets full.
-    navigator.storage?.persist?.()
+    if (!inApp) navigator.storage?.persist?.()
   }
 
   const unlock = async (password) => {
@@ -65,6 +65,7 @@ export default function App() {
 
   // If another tab saves, this one is out of date and would overwrite it.
   useEffect(() => {
+    if (inApp) return
     const changed = (e) => {
       if (e.key !== STORE && e.key !== null) return
       setStored(localStorage.getItem(STORE))

@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { clearCopied, copy as copyText, here, inApp, onBack, saveBackup } from './device.js'
 import { link, remove, save, search } from './entries.js'
 import { generate, problems, weakness } from './passwords.js'
-
-const CLEAR_AFTER = 30_000
 
 export default function Vault({ entries, backup, onChange, onLock, onChangePassword }) {
   const [query, setQuery] = useState('')
@@ -13,7 +12,6 @@ export default function Vault({ entries, backup, onChange, onLock, onChangePassw
   const [onlyIssues, setOnlyIssues] = useState(false)
   const shown = search(entries, query).filter((e) => !onlyIssues || issues[e.id])
   const entry = entries.find((e) => e.id === chosen)
-  const copied = useRef(null)
 
   const say = (text) => setMessage(text)
   useEffect(() => {
@@ -22,20 +20,12 @@ export default function Vault({ entries, backup, onChange, onLock, onChangePassw
     return () => clearTimeout(t)
   }, [message])
 
-  // Browsers only let a page change the clipboard while it's in front, so clearing can fail if you've switched away.
-  const clear = () => { clearTimeout(copied.current); if (copied.current) navigator.clipboard.writeText('').catch(() => {}); copied.current = null }
-  useEffect(() => clear, [])
+  useEffect(() => clearCopied, [])
 
   const copy = async (text, what) => {
-    try {
-      await navigator.clipboard.writeText(text)
-    } catch {
-      return say('The browser did not allow copying.')
-    }
-    clearTimeout(copied.current)
-    copied.current = null
-    if (what === 'Password') copied.current = setTimeout(clear, CLEAR_AFTER)
-    say(what === 'Password' ? 'Password copied. The clipboard is cleared in 30 seconds.' : `${what} copied.`)
+    const secret = what === 'Password'
+    try { await copyText(text, secret) } catch { return say(`Copying isn't allowed ${here}.`) }
+    say(secret ? 'Password copied. The clipboard is cleared in 30 seconds.' : `${what} copied.`)
   }
 
   const store = async (values) => {
@@ -52,7 +42,17 @@ export default function Vault({ entries, backup, onChange, onLock, onChangePassw
 
   const go = (id, next) => { setChosen(id); setMode(next) }
   const count = Object.keys(issues).length
-  const panel = mode !== 'view' || entry
+  const panel = mode !== 'view' || Boolean(entry)
+
+  // The phone's Back leaves the open page first, and the app only from the list.
+  useEffect(() => {
+    if (!panel) return
+    return onBack(() => {
+      if (mode === 'edit' && !confirm('Leave without saving?')) return
+      if (mode !== 'edit') setChosen(null)
+      setMode('view')
+    })
+  }, [panel, mode])
 
   return (
     <div className={`vault ${panel ? 'open' : ''}`}>
@@ -124,8 +124,8 @@ function Edit({ entry, onSave, onCancel }) {
     <form onSubmit={submit} autoComplete="off">
       <h2>{entry ? `Edit ${entry.name}` : 'Add a login'}</h2>
       <label>Name<input autoFocus required value={values.name} onChange={set('name')} placeholder="Gmail" /></label>
-      <label>Username or email<input value={values.username} onChange={set('username')} /></label>
-      <label>Password<input className="mono" type={visible ? 'text' : 'password'} value={values.password} onChange={set('password')} autoComplete="new-password" spellCheck="false" /></label>
+      <label>Username or email<input autoCapitalize="none" autoCorrect="off" spellCheck="false" value={values.username} onChange={set('username')} /></label>
+      <label>Password<input className="mono" type={visible ? 'text' : 'password'} value={values.password} onChange={set('password')} autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck="false" /></label>
       {weak && <p className="warning">{weak}.</p>}
       <fieldset>
         <div className="row"><button type="button" onClick={() => make()}>Generate</button><button type="button" onClick={() => setVisible(!visible)}>{visible ? 'Hide' : 'Show'}</button></div>
@@ -133,7 +133,7 @@ function Edit({ entry, onSave, onCancel }) {
         <div className="row">{[['upper', 'Capitals'], ['digits', 'Numbers'], ['symbols', 'Symbols']].map(([key, label]) => (
           <label key={key} className="check"><input type="checkbox" checked={options[key]} onChange={(e) => make({ ...options, [key]: e.target.checked })} />{label}</label>))}</div>
       </fieldset>
-      <label>Website<input value={values.site} onChange={set('site')} placeholder="mail.google.com" /></label>
+      <label>Website<input inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck="false" value={values.site} onChange={set('site')} placeholder="mail.google.com" /></label>
       <label>Notes<textarea rows="3" value={values.notes} onChange={set('notes')} /></label>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="row"><button className="main">Save</button><button type="button" onClick={onCancel}>Cancel</button></div>
@@ -145,11 +145,8 @@ function Settings({ backup, count, onChangePassword, say }) {
   const [form, setForm] = useState({ current: '', next: '', again: '' })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const download = () => {
-    const url = URL.createObjectURL(new Blob([backup], { type: 'application/json' }))
-    const a = Object.assign(document.createElement('a'), { href: url, download: `vault-key-${new Date().toISOString().slice(0, 10)}.json` })
-    a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000)
-    say('Backup saved to your downloads.')
+  const download = async () => {
+    try { say(await saveBackup(`vault-key-${new Date().toISOString().slice(0, 10)}.json`, backup)) } catch (problem) { say(problem.message) }
   }
   const submit = async (e) => {
     e.preventDefault()
@@ -164,8 +161,8 @@ function Settings({ backup, count, onChangePassword, say }) {
     <article>
       <h2>Settings</h2>
       <h3>Backup</h3>
-      <p>Your vault is only in this browser. Clearing the browser's data deletes it, so keep a backup somewhere else. The file is encrypted, and opens with your master password.</p>
-      <button className="main" onClick={download}>Download backup ({count} {count === 1 ? 'login' : 'logins'})</button>
+      <p>Your vault is only {here}. {inApp ? 'Losing the phone or uninstalling the app loses it' : "Clearing the browser's data deletes it"}, so keep a backup somewhere else. The file is encrypted, and opens with your master password.</p>
+      <button className="main" onClick={download}>{inApp ? 'Save' : 'Download'} backup ({count} {count === 1 ? 'login' : 'logins'})</button>
       <h3>Change master password</h3>
       <p>Old backups still open with the old password.</p>
       <form onSubmit={submit}>

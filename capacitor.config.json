@@ -1,0 +1,6 @@
+{
+  "appId": "com.vaultkey.app",
+  "appName": "Vault Key",
+  "webDir": "dist",
+  "loggingBehavior": "none"
+}

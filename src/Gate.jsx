@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { here, inApp } from './device.js'
 import { weakness } from './passwords.js'
 
 /** Everything before the vault is open: make one, unlock it, or restore a backup. */
@@ -14,7 +15,7 @@ export default function Gate({ exists, notice, onCreate, onUnlock, onRestore }) 
     e.preventDefault()
     if (making && weakness(password)) return setError(weakness(password) + '.')
     if (making && password !== again) return setError('The two passwords are different.')
-    if (backup && exists && !confirm('Replace the vault in this browser with the backup? Logins that are only in this browser will be lost.')) return
+    if (backup && exists && !confirm(`Replace the vault ${here} with the backup? Logins that are only ${here} will be lost.`)) return
     setBusy(true); setError('')
     try {
       await (backup ? onRestore(password, backup.text) : making ? onCreate(password) : onUnlock(password))
@@ -48,7 +49,7 @@ export default function Gate({ exists, notice, onCreate, onUnlock, onRestore }) 
       </form>
       {making && <p className="small">If you forget it, nobody can get your passwords back. There is no reset.</p>}
       {backup ? <button className="plain" onClick={() => { setBackup(null); setError('') }}>Cancel</button>
-        : <label className="plain file">Restore a backup<input type="file" accept=".json,application/json" onChange={choose} /></label>}
+        : <label className="plain file">Restore a backup<input type="file" accept={inApp ? undefined : '.json,application/json'} onChange={choose} /></label>}
     </main>
   )
 }

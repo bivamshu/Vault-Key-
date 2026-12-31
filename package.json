@@ -9,13 +9,17 @@
     "lint": "eslint .",
     "start": "vite build && vite preview --open",
     "app": "vite build && node launch.mjs",
+    "android": "vite build && cap sync android && cd android && .\\gradlew assembleRelease",
     "test": "node --test"
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
     "react": "^19.2.7",
     "react-dom": "^19.2.7"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.2.1",
     "@eslint/js": "^10.0.1",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
